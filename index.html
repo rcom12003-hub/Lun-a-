@@ -6,6 +6,18 @@
 <title>Lunéa – L’application des couples</title>
 <meta name="description" content="Lunéa aide les couples, proches ou à distance, à rester connectés : question du jour, jeux à deux, journal, mots doux.">
 <meta name="theme-color" content="#0f0d24">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lunéa – L’application des couples">
+<meta property="og:description" content="Question du jour, jeux à distance, journal et mots doux. Rapprochez-vous chaque jour, même à des milliers de kilomètres.">
+<meta property="og:image" content="https://rcom12003-hub.github.io/Lun-a-/og-image.png">
+<meta property="og:url" content="https://rcom12003-hub.github.io/Lun-a-/">
+<meta property="og:locale" content="fr_FR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lunéa">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🌙</text></svg>">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
@@ -153,11 +165,45 @@ var CO=[
 ['Suisse','Europe/Zurich',['Genève','Zurich','Lausanne','Berne','Bâle']],
 ['Turquie','Europe/Istanbul',['Istanbul','Ankara','Izmir']]
 ],NF=28;
-function loc(){return L.loc&&CO[L.loc.c]?L.loc:null}
-function ltz(){var l=loc();if(!l)return'';var c=CO[l.c],z=c[1];c[2].forEach(function(x){var p=x.split('|');if(p[0]===l.v&&p[1])z=p[1]});return z}
-function copts(a,b){var h='';for(var i=a;i<b;i++)h+='<option value="'+i+'"'+(L.loc&&L.loc.c===i?' selected':'')+'>'+CO[i][0]+'</option>';return h}
-function setCo(i){L.loc=i===''?null:{c:+i,v:''};saveL();render()}
-function setCt(v){if(L.loc){L.loc.v=v;saveL();render()}}
+var PC={c:-1,v:''},IP=null,solo=false,LG={};
+function coIdx(n){for(var i=0;i<CO.length;i++)if(CO[i][0]===n)return i;return -1}
+function coTz(c,v){if(c<0||!CO[c])return'';var z=CO[c][1];CO[c][2].forEach(function(x){var p=x.split('|');if(p[0]===v&&p[1])z=p[1]});return z}
+function guessCo(){try{var z=Intl.DateTimeFormat().resolvedOptions().timeZone;for(var i=0;i<CO.length;i++)if(CO[i][1]===z)return i}catch(e){}return -1}
+function mrow(){return MB.filter(function(x){return x.user_id===AU.id})[0]||{}}
+function pcFromMe(){var m=mrow(),c=coIdx(m.country);PC={c:c,v:c>=0?(m.city||''):'',init:1}}
+function copts(a,b){var h='';for(var i=a;i<b;i++)h+='<option value="'+i+'"'+(PC.c===i?' selected':'')+'>'+CO[i][0]+'</option>';return h}
+function cityopts(){if(PC.c<0||!CO[PC.c])return'<option value="">Choisis d’abord un pays</option>';return'<option value="">Choisir une ville</option>'+CO[PC.c][2].map(function(x){var n=x.split('|')[0];return'<option value="'+esc(n)+'"'+(PC.v===n?' selected':'')+'>'+esc(n)+'</option>'}).join('')}
+function cpick(){return'<label>Ton pays</label><select id=pco onchange="pickCo(this.value)"><option value="">Choisir un pays</option><optgroup label="Afrique francophone">'+copts(0,NF)+'</optgroup><optgroup label="Autres pays">'+copts(NF,CO.length)+'</optgroup></select><label>Ta ville (ton partenaire la verra automatiquement)</label><select id=pct onchange="pickCt(this.value)">'+cityopts()+'</select>'}
+function pickCo(v){PC.c=v===''?-1:+v;PC.v='';$('#pct').innerHTML=cityopts()}
+function pickCt(v){PC.v=v}
+async function saveCity(){if(PC.c<0||!PC.v)return;await sb.from('members').update({country:CO[PC.c][0],city:PC.v,tz:coTz(PC.c,PC.v)}).eq('user_id',AU.id)}
+function dtz(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch(e){return'UTC'}}
+function hz(z){try{return hr(z)}catch(e){return'—'}}
+function offm(z){try{var d=new Date();return Math.round((new Date(d.toLocaleString('en-US',{timeZone:z}))-new Date(d.toLocaleString('en-US',{timeZone:'UTC'})))/6e4)}catch(e){return null}}
+function distCard(pt){var me=mrow(),mz=me.tz||dtz(),h='<h2>Mode distance</h2><div class=card>';
+if(!pt)return h+'<div class=mu>Invite ton ou ta partenaire pour voir l’heure dans sa ville.</div></div>';
+h+='<div class=g><div><div class=n>'+hz(mz)+'</div><div class=mu>chez toi'+(me.city?' · '+esc(me.city):'')+'</div></div>';
+if(pt.tz){h+='<div><div class=n>'+hz(pt.tz)+'</div><div class=mu>chez '+esc(pt.name)+(pt.city?' · '+esc(pt.city):'')+'</div></div></div>';var a=offm(mz),b=offm(pt.tz);if(a!=null&&b!=null){var d=Math.abs(b-a);h+='<div class=mu style="margin-top:10px">'+(d===0?'Même heure 💞':'Décalage : '+Math.floor(d/60)+' h'+(d%60?' '+(d%60):''))+'</div>'}}
+else h+='<div><div class=mu>'+esc(pt.name)+' n’a pas encore indiqué sa ville.</div></div></div>';
+if(!me.city)h+='<button class=lnk onclick=gp()>Ajouter ma ville dans mon profil</button>';
+return h+'</div>'}
+function gp(){go('p')}
+function standalone(){return(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();IP=e;if(ME){var a=document.activeElement;if(!(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')))render()}});
+function inst(){if(!IP)return;IP.prompt();IP.userChoice.then(function(){IP=null;render()})}
+function dinst(){L.noinst=1;saveL();render()}
+function instCard(){if(standalone()||L.noinst)return'';var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);return'<div class=card><b>📲 Installe Lunéa</b><div class=mu>'+(IP?'Ajoute l’app sur ton écran d’accueil pour l’ouvrir en un tap.':(ios?'Dans Safari : touche Partager, puis « Sur l’écran d’accueil ».':'Menu ⋮ de Chrome, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».'))+'</div>'+(IP?'<button class=b onclick=inst()>Installer l’app</button>':'')+'<button class=lnk onclick=dinst()>Plus tard</button></div>'}
+if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+function ssolo(v){solo=!!v;LG={};render()}
+function sgs(i){LG={g:i,l:-1,t:i===0?'':rnd(GL[i+1])};render()}
+function sgp(l){LG={g:0,l:l,t:rnd(GL[l])};render()}
+function sgn(){LG.t=rnd(GL[LG.g+1]);render()}
+function sgx(){LG={};render()}
+function soloView(){var pt=ptn(),h;if(LG.g==null||!GMS[LG.g]){h='<h1>Jeux à deux</h1><div class=mu>'+(pt?'Mode téléphone partagé : passez-vous le téléphone.':'Jouez ensemble sur ce téléphone. Pour jouer à distance, invitez votre partenaire.')+'</div>'+GMS.map(function(x,i){return'<button class=ch onclick=sgs('+i+')><b>'+x[0]+' '+x[1]+'</b><div class=mu>'+x[2]+'</div></button>'}).join('');return h+(pt?'<button class=lnk onclick=ssolo(0)>← Jouer à distance avec '+esc(pt.name)+'</button>':'<div class=card><b>💞 Jouer à distance</b><div class=mu>Invite ton ou ta partenaire : vous verrez les mêmes cartes en même temps.</div><button class=b onclick=inv()>Inviter mon partenaire</button></div>')}
+var G=GMS[LG.g];h='<button class=lnk onclick=sgx()>← Tous les jeux</button><h1>'+G[0]+' '+G[1]+'</h1>';
+if(LG.g===0&&!LG.t)return h+'<div class=g><button class=b onclick=sgp(0)>Vérité</button><button class=b onclick=sgp(1)>Action</button></div><p class=mu>Vérité ou Action ?</p>';
+h+='<div class=card><div class=c><div class=mu>'+(LG.g===0?(LG.l?'Action':'Vérité'):'')+'</div><div class=lead2>'+esc(LG.t)+'</div></div></div>';
+return h+(LG.g===0?'<div class=g><button class=b onclick=sgp(0)>Vérité</button><button class=b onclick=sgp(1)>Action</button></div>':'<button class=b onclick=sgn()>Carte suivante</button>')}
 
 var tab='home',ob=-1,mode='up',ld=true,A={sit:'',goals:[]},AU=null,ME=null,CP=null,MB=[],DY=[],NT=[],JN=[],PJ=[],GS={},ch=null,rt=null,chgArm=false;
 try{var qs=new URLSearchParams(location.search).get('code');if(qs&&/^[A-Za-z0-9]{4,8}$/.test(qs)){L.invite=qs.toUpperCase();saveL()}}catch(e){}
@@ -171,19 +217,18 @@ function anniv(){var s=new Date(CP.start_date+'T00:00'),n=new Date(today()+'T00:
 function goalCard(){var g=ME.goals;if(!g||!g.length)return'';var T={dist:'Gardez un rituel quotidien : la question du jour et un mot doux, même à des fuseaux horaires différents.',proche:'Prenez 2 minutes chaque soir pour répondre ensemble à la question du jour.',debut:'Construisez vos habitudes dès maintenant : notez vos premiers souvenirs dans le journal.',futur:'Parlez de vos projets : ajoutez vos envies dans « Nos projets », sous le journal.'};return'<div class=card><b>Votre focus</b><div class=mu style="margin:4px 0 8px">'+g.map(esc).join(' · ')+'</div>'+(T[ME.situation]||'')+'</div>'}
 function AUTH(){var up=mode==='up';return'<h1>'+(up?'Crée ton compte':'Content de te revoir')+'</h1><div class=mu>'+(up?'Question 3 sur 3 · chacun son compte, vous vous retrouvez dans le même espace.':'Connecte-toi pour retrouver votre espace.')+'</div><div class=card><label>E-mail</label><input id=em type=email autocomplete=email><label>Mot de passe (6 caractères minimum)</label><input id=pw type=password autocomplete='+(up?'new-password':'current-password')+'><button class=b onclick=auth()>'+(up?'Créer mon compte':'Me connecter')+'</button><button class=lnk onclick=sw()>'+(up?'J’ai déjà un compte':'Pas encore de compte ? S’inscrire')+'</button></div>'}
 function SETUP(){var iv=L.invite,h='<div class=c><b>🌙 Lunéa</b></div><h1>Dernière étape</h1>';
-if(iv)return h+'<div class=mu>Ton ou ta partenaire t’a invité(e) à rejoindre son espace.</div><div class=card><label>Ton prénom</label><input id=nm><label>Code d’invitation</label><input id=jc autocapitalize=characters value="'+esc(iv)+'"><button class=b onclick=jn()>Rejoindre mon partenaire</button></div><div class=card><b>Ce n’est pas ça ?</b><div class=mu>Tu peux créer ton propre espace à la place.</div><button class=b3 onclick=noinv()>Créer mon propre espace</button></div><button class=lnk onclick=out()>Me déconnecter</button>';
-return h+'<div class=mu>Créez votre espace, ou rejoignez celui de votre partenaire s’il vous a envoyé un code.</div><div class=card><label>Ton prénom</label><input id=nm><label>Début de votre histoire</label><input id=sd type=date value="'+today()+'"><button class=b onclick=mk()>Créer notre espace</button></div><div class=card><b>J’ai reçu un code</b><label>Code d’invitation</label><input id=jc autocapitalize=characters><button class=b3 onclick=jn()>Rejoindre mon partenaire</button></div><button class=lnk onclick=out()>Me déconnecter</button>'}
+if(iv)return h+'<div class=mu>Ton ou ta partenaire t’a invité(e) à rejoindre son espace.</div><div class=card><label>Ton prénom</label><input id=nm>'+cpick()+'<label>Code d’invitation</label><input id=jc autocapitalize=characters value="'+esc(iv)+'"><button class=b onclick=jn()>Rejoindre mon partenaire</button></div><div class=card><b>Ce n’est pas ça ?</b><div class=mu>Tu peux créer ton propre espace à la place.</div><button class=b3 onclick=noinv()>Créer mon propre espace</button></div><button class=lnk onclick=out()>Me déconnecter</button>';
+return h+'<div class=mu>Créez votre espace, ou rejoignez celui de votre partenaire s’il vous a envoyé un code.</div><div class=card><label>Ton prénom</label><input id=nm>'+cpick()+'<label>Début de votre histoire</label><input id=sd type=date value="'+today()+'"><button class=b onclick=mk()>Créer notre espace</button></div><div class=card><b>J’ai reçu un code</b><label>Code d’invitation</label><input id=jc autocapitalize=characters><button class=b3 onclick=jn()>Rejoindre mon partenaire</button></div><button class=lnk onclick=out()>Me déconnecter</button>'}
 function noinv(){delete L.invite;saveL();render()}
 V.home=function(){var mo=moon(),a=anniv(),pt=ptn(),my=mine(),pd=pdy(),h='<h1>Coucou '+esc(ME.name)+' 🌙</h1><div class=mu>Votre espace à deux'+(pt?' avec '+esc(pt.name):'')+'</div>';
+h+=instCard();
 if(!pt)h+='<div class=card><b>💞 Invite ton ou ta partenaire</b><div class=mu>Code de votre espace : <b>'+esc(CP.code)+'</b></div><button class=b onclick=inv()>Inviter mon partenaire</button></div>';
 h+='<div class="card c"><div class=big>'+mo.e+'</div><b>'+mo.n+'</b><div class=mu>Sous la même lune'+(pt?', '+esc(pt.name)+' et toi':'')+'</div></div>';
 h+='<div class=g><div class=card><div class=n>'+days()+'</div><div class=mu>jours ensemble</div></div><div class=card><div class=n>'+a.j+'</div><div class=mu>jours avant '+a.t+' de couple</div></div></div>';
 h+=goalCard();
 if(pt){var rn=NT.filter(function(x){return x.user_id!==AU.id})[0];h+='<div class=card><b>💞 '+esc(pt.name)+'</b>'+(pd&&pd.mood?'<div class=mu>Humeur du jour</div><div class=big>'+esc(pd.mood)+'</div>':'<div class=mu>Pas encore d’humeur partagée aujourd’hui.</div>')+(rn?'<div class=it><div class=mu>💌 Dernier mot doux</div>'+esc(rn.body)+'</div>':'')+'</div>'}
 h+='<h2>Comment te sens-tu aujourd’hui ?</h2><div class="card mood">'+['😍','🙂','😐','😔','😠'].map(function(e){return'<button class="'+(my.mood===e?'s':'')+'" onclick="mood(\''+e+'\')">'+e+'</button>'}).join('')+'</div>';
-if(ME.situation==='dist'||loc()){var l=loc(),pn=pt?esc(pt.name):'ton ou ta partenaire';h+='<h2>Mode distance</h2><div class=card><label>Pays où vit '+pn+'</label><select onchange="setCo(this.value)"><option value="">Choisir un pays</option><optgroup label="Afrique francophone">'+copts(0,NF)+'</optgroup><optgroup label="Autres pays">'+copts(NF,CO.length)+'</optgroup></select>';
-if(l)h+='<label>Ville</label><select onchange="setCt(this.value)"><option value="">Choisir une ville</option>'+CO[l.c][2].map(function(x){var n=x.split('|')[0];return'<option value="'+esc(n)+'"'+(l.v===n?' selected':'')+'>'+esc(n)+'</option>'}).join('')+'</select>';
-if(l&&l.v)h+='<div class=g style="margin-top:12px"><div><div class=n>'+hr(undefined)+'</div><div class=mu>chez toi</div></div><div><div class=n>'+hr(ltz())+'</div><div class=mu>chez '+(pt?esc(pt.name):'lui ou elle')+' · '+esc(l.v)+'</div></div></div>';h+='</div>'}
+if(ME.situation==='dist'||mrow().city||(pt&&pt.city))h+=distCard(pt);
 return h};
 V.q=function(){var i=Math.floor(Date.now()/864e5)%Q.length,my=mine(),pd=pdy(),pt=ptn(),h='<h1>Question du jour</h1><div class=card><b>'+Q[i]+'</b>';
 if(my.answer){h+='<p>'+esc(my.answer)+'</p>'+(pd&&pd.answer?'<div class=it><div class=mu>Réponse de '+esc(pt.name)+'</div>'+esc(pd.answer)+'</div>':'<div class=mu>'+(pt?'Réponse de '+esc(pt.name)+' : pas encore là.':'Invite ton ou ta partenaire pour voir sa réponse.')+'</div>')}else h+='<textarea id=ans placeholder="Ta réponse…"></textarea><button class=b onclick=saveA()>Enregistrer</button>';
@@ -193,7 +238,7 @@ h+=JN.length?'<div class=card>'+JN.map(function(x){return'<div class=it><button 
 h+='<h2>Nos projets à deux</h2><div class=card><label>Ajouter un projet ou une envie</label><input id=pj><button class=b onclick=addP()>Ajouter</button>'+PJ.map(function(x){return'<div class=ck><input type=checkbox'+(x.done?' checked':'')+' onchange="tgP(\''+x.id+'\','+(!x.done)+')"><span class='+(x.done?'dn':'fl')+'>'+esc(x.body)+'</span><button class=x onclick="delP(\''+x.id+'\')">✕</button></div>'}).join('')+'</div>';return h};
 V.d=function(){var pt=ptn(),h='<h1>Mots doux</h1><div class=mu>'+(pt?'Touche pour envoyer à '+esc(pt.name):'Touche pour partager par message')+'</div><div class=card>'+P.map(function(p,i){return'<div class=it><button class=b3 style="margin:0;text-align:left" onclick=sendN('+i+')>'+p+'</button></div>'}).join('')+'</div><h2>Écris le tien</h2><div class=card><textarea id=cm placeholder="Ton message…"></textarea><button class=b onclick=sendC()>Envoyer</button></div>';
 var rc=NT.filter(function(x){return x.user_id!==AU.id});if(rc.length)h+='<h2>Reçus</h2><div class=card>'+rc.slice(0,5).map(function(x){return'<div class=it>'+esc(x.body)+'</div>'}).join('')+'</div>';return h};
-V.g=function(){var pt=ptn(),g=GS.g;if(g==null||!GMS[g]||((g===0||g===3)&&!GS.turn))return'<h1>Jeux à deux</h1><div class=mu>'+(pt?'Vous voyez la même carte en même temps, où que vous soyez.':'Invite ton ou ta partenaire pour jouer à distance.')+'</div>'+GMS.map(function(x,i){return'<button class=ch onclick=gs('+i+')><b>'+x[0]+' '+x[1]+'</b><div class=mu>'+x[2]+'</div></button>'}).join('');
+V.g=function(){var pt=ptn(),g=GS.g;if(!pt||solo)return soloView();if(g==null||!GMS[g]||((g===0||g===3)&&!GS.turn))return'<h1>Jeux à deux</h1><div class=mu>'+(pt?'Vous voyez la même carte en même temps, où que vous soyez.':'Invite ton ou ta partenaire pour jouer à distance.')+'</div>'+GMS.map(function(x,i){return'<button class=ch onclick=gs('+i+')><b>'+x[0]+' '+x[1]+'</b><div class=mu>'+x[2]+'</div></button>'}).join('')+'<button class=lnk onclick=ssolo(1)>📱 Jouer sur ce téléphone à la place</button>';
 var G=GMS[g],h='<button class=lnk onclick=gx()>← Tous les jeux</button><h1>'+G[0]+' '+G[1]+'</h1>';
 if(!pt)return h+'<div class=card><div class=mu>Invite ton ou ta partenaire pour jouer ensemble à distance. Code : <b>'+esc(CP.code)+'</b></div><button class=b onclick=inv()>Inviter</button></div>';
 var nm=esc(pt.name),v=GS.votes||{};
@@ -210,14 +255,14 @@ h+=o.map(function(x,i){return'<button class='+(mv===x[0]?'b':'b3')+' onclick=gv(
 if(mv!=null&&pv!=null){var r=g===1?(mv===pv?'💞 Même choix !':'😄 Choix différents, discutez-en !'):(mv===pv?'💞 Vous êtes d’accord !':(mv===AU.id?'😄 Chacun se désigne !':'💞 Vous vous désignez l’un l’autre !'));h+='<div class=card><div class=c><div class=mu>'+(g===1?'Toi : '+lab(mv)+' · '+nm+' : '+lab(pv):'Tu désignes : '+(mv===AU.id?'toi':nm)+' · '+nm+' désigne : '+(pv===AU.id?'toi':'lui ou elle-même'))+'</div><div class=lead2>'+r+'</div></div></div><button class=b onclick=gnext()>Carte suivante</button>'}
 else h+='<div class=mu style="margin-top:12px">'+(mv!=null?'✅ Ton choix est enregistré. En attente de '+nm+'…':(pv!=null?nm+' a déjà choisi, à toi !':'Choisis, puis attends '+nm+'.'))+'</div>';
 return h};
-V.p=function(){var pt=ptn();return'<h1>Profil</h1><div class=card><label>Ton prénom</label><input id=pa value="'+esc(ME.name)+'"><label>Début de votre histoire</label><input id=pc type=date value="'+esc(CP.start_date||'')+'"><button class=b onclick=saveP()>Enregistrer</button></div><div class=card><b>💞 Notre espace</b><div class=mu>Code d’invitation : <b>'+esc(CP.code)+'</b></div><div class=mu>'+(pt?'✅ '+esc(pt.name)+' est connecté(e).':'En attente de votre partenaire…')+'</div>'+(pt?'':'<button class=b onclick=inv()>Inviter mon partenaire</button>')+'</div><div class=card><div class=mu>Mauvais espace ? Tu peux en rejoindre un autre avec un nouveau code.</div><button class=b3 onclick=chg()>'+(chgArm?'Confirmer : quitter cet espace':'Rejoindre un autre espace')+'</button></div><div class=card><div class=mu>Connecté : '+esc(AU.email||'')+'</div><button class=b3 onclick=out()>Me déconnecter</button></div>'};
+V.p=function(){var pt=ptn();return'<h1>Profil</h1><div class=card><label>Ton prénom</label><input id=pa value="'+esc(ME.name)+'"><label>Début de votre histoire</label><input id=pc type=date value="'+esc(CP.start_date||'')+'">'+cpick()+'<button class=b onclick=saveP()>Enregistrer</button></div><div class=card><b>💞 Notre espace</b><div class=mu>Code d’invitation : <b>'+esc(CP.code)+'</b></div><div class=mu>'+(pt?'✅ '+esc(pt.name)+' est connecté(e).':'En attente de votre partenaire…')+'</div>'+(pt?'':'<button class=b onclick=inv()>Inviter mon partenaire</button>')+'</div><div class=card><div class=mu>Mauvais espace ? Tu peux en rejoindre un autre avec un nouveau code.</div><button class=b3 onclick=chg()>'+(chgArm?'Confirmer : quitter cet espace':'Rejoindre un autre espace')+'</button></div><div class=card><div class=mu>Connecté : '+esc(AU.email||'')+'</div><button class=b3 onclick=out()>Me déconnecter</button></div>'};
 function render(){var m=$('#m'),nv=$('#nav');
 if(!sb){nv.style.display='none';m.innerHTML='<h1>Connexion impossible</h1><div class=mu>Vérifie ta connexion internet puis recharge la page.</div>';return}
 if(ld){nv.style.display='none';m.className='';m.innerHTML='<div class=c><div class=big>🌙</div></div>';return}
 if(!AU){nv.style.display='none';m.className=ob<0?'w':'';m.innerHTML=ONB();m.scrollTop=0;return}
-if(!ME||!CP){nv.style.display='none';m.className='';m.innerHTML=SETUP();return}
+if(!ME||!CP){if(!PC.init)PC={c:guessCo(),v:'',init:1};nv.style.display='none';m.className='';m.innerHTML=SETUP();return}
 m.className='';nv.style.display='flex';document.querySelectorAll('nav button').forEach(function(b){b.classList.toggle('on',b.dataset.t===tab)});m.innerHTML=V[tab]()}
-function go(t){tab=t;render();$('#m').scrollTop=0}
+function go(t){tab=t;if(t==='p')pcFromMe();render();$('#m').scrollTop=0}
 function login(){mode='in';ob=2;render()}
 function sw(){mode=mode==='up'?'in':'up';render()}
 async function auth(){var e=$('#em').value.trim(),p=$('#pw').value;if(!e||p.length<6){toast('E-mail et mot de passe (6 caractères min.)');return}
@@ -225,18 +270,18 @@ if(A.sit){L.quiz=A;saveL()}
 var r=mode==='up'?await sb.auth.signUp({email:e,password:p}):await sb.auth.signInWithPassword({email:e,password:p});
 if(r.error){var m=r.error.message||'';toast(m.indexOf('Invalid login')>=0?'E-mail ou mot de passe incorrect':m.indexOf('already')>=0?'Cet e-mail a déjà un compte : connecte-toi':'Erreur : '+m);return}
 if(!r.data.session){toast('Confirme ton e-mail puis connecte-toi');mode='in';render()}}
-async function out(){unwatch();await sb.auth.signOut();AU=null;ME=null;CP=null;ob=-1;tab='home';render()}
+async function out(){PC={c:-1,v:''};unwatch();await sb.auth.signOut();AU=null;ME=null;CP=null;ob=-1;tab='home';render()}
 async function boot(s){if(s&&AU&&s.user.id===AU.id&&ME)return;AU=s?s.user:null;if(!AU){ME=null;CP=null;unwatch();ld=false;render();return}
 try{await loadMe()}catch(e){toast('Connexion au serveur impossible')}ld=false;render()}
 async function loadMe(){var r=await sb.from('members').select('couple_id,name,situation,goals').eq('user_id',AU.id).maybeSingle();if(!r.data){ME=null;return}ME=r.data;await loadAll();watch()}
-async function loadAll(){var c=ME.couple_id,q=await Promise.all([sb.from('couples').select('id,code,start_date').eq('id',c).single(),sb.from('members').select('user_id,name').eq('couple_id',c),sb.from('daily').select('user_id,mood,answer').eq('couple_id',c).eq('day',dday()),sb.from('notes').select('user_id,body,created_at').eq('couple_id',c).order('created_at',{ascending:false}).limit(15),sb.from('journal').select('id,day,body').eq('couple_id',c).order('day',{ascending:false}).limit(100),sb.from('projects').select('id,body,done').eq('couple_id',c).order('created_at'),sb.from('game_state').select('state').eq('couple_id',c).maybeSingle()]);
+async function loadAll(){var c=ME.couple_id,q=await Promise.all([sb.from('couples').select('id,code,start_date').eq('id',c).single(),sb.from('members').select('user_id,name,country,city,tz').eq('couple_id',c),sb.from('daily').select('user_id,mood,answer').eq('couple_id',c).eq('day',dday()),sb.from('notes').select('user_id,body,created_at').eq('couple_id',c).order('created_at',{ascending:false}).limit(15),sb.from('journal').select('id,day,body').eq('couple_id',c).order('day',{ascending:false}).limit(100),sb.from('projects').select('id,body,done').eq('couple_id',c).order('created_at'),sb.from('game_state').select('state').eq('couple_id',c).maybeSingle()]);
 CP=q[0].data;MB=q[1].data||[];DY=q[2].data||[];NT=q[3].data||[];JN=q[4].data||[];PJ=q[5].data||[];var ns=(q[6].data&&q[6].data.state)||{};if((ns.n||0)>=(GS.n||0))GS=ns}
 function watch(){if(ch)return;ch=sb.channel('lunea-'+ME.couple_id);['members','daily','notes','journal','projects','game_state'].forEach(function(t){ch.on('postgres_changes',{event:'*',schema:'public',table:t,filter:'couple_id=eq.'+ME.couple_id},refresh)});ch.subscribe()}
 function unwatch(){if(ch){sb.removeChannel(ch);ch=null}}
 function refresh(){clearTimeout(rt);rt=setTimeout(async function(){if(!ME)return;try{await loadAll()}catch(e){return}var a=document.activeElement;if(!(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')))render()},250)}
 async function sync(){try{await loadAll()}catch(e){toast('Erreur de synchronisation')}render()}
-async function mk(){var n=$('#nm').value.trim(),d=$('#sd').value;if(!n||!d){toast('Ajoute ton prénom et la date');return}var q=L.quiz||A,r=await sb.rpc('create_couple',{p_name:n,p_start:d,p_situation:q.sit||null,p_goals:q.goals||[]});if(r.error){toast('Erreur : '+r.error.message);return}await loadMe();render()}
-async function jn(){var n=$('#nm').value.trim(),c=($('#jc').value||'').trim();if(!n||c.length<4){toast('Ajoute ton prénom et le code');return}var r=await sb.rpc('join_couple',{p_code:c,p_name:n});if(r.error){var m=r.error.message||'';toast(m.indexOf('not found')>=0?'Code introuvable':m.indexOf('full')>=0?'Cet espace est complet':'Erreur : '+m);return}var q=L.quiz||A;if(q.sit)await sb.from('members').update({situation:q.sit,goals:q.goals||[]}).eq('user_id',AU.id);delete L.invite;saveL();await loadMe();render()}
+async function mk(){var n=$('#nm').value.trim(),d=$('#sd').value;if(!n||!d){toast('Ajoute ton prénom et la date');return}var q=L.quiz||A,r=await sb.rpc('create_couple',{p_name:n,p_start:d,p_situation:q.sit||null,p_goals:q.goals||[]});if(r.error){toast('Erreur : '+r.error.message);return}await saveCity();await loadMe();render()}
+async function jn(){var n=$('#nm').value.trim(),c=($('#jc').value||'').trim();if(!n||c.length<4){toast('Ajoute ton prénom et le code');return}var r=await sb.rpc('join_couple',{p_code:c,p_name:n});if(r.error){var m=r.error.message||'';toast(m.indexOf('not found')>=0?'Code introuvable':m.indexOf('full')>=0?'Cet espace est complet':'Erreur : '+m);return}var q=L.quiz||A;if(q.sit)await sb.from('members').update({situation:q.sit,goals:q.goals||[]}).eq('user_id',AU.id);delete L.invite;saveL();await saveCity();await loadMe();render()}
 function inv(){share('Rejoins-moi sur Lunéa 🌙 Touche ce lien, crée ton compte et tu arrives directement dans notre espace : '+location.origin+location.pathname+'?code='+CP.code+' (code : '+CP.code+')')}
 async function setDy(p){var my=mine(),row={couple_id:ME.couple_id,user_id:AU.id,day:dday(),mood:my.mood||null,answer:my.answer||null};for(var k in p)row[k]=p[k];var r=await sb.from('daily').upsert(row,{onConflict:'couple_id,user_id,day'});if(r.error){toast('Erreur : réessaie');return}sync()}
 function mood(e){setDy({mood:e})}
@@ -250,7 +295,7 @@ async function delP(id){await sb.from('projects').delete().eq('id',id);sync()}
 async function send(t){if(!ptn()){share(t);return}var r=await sb.from('notes').insert({couple_id:ME.couple_id,user_id:AU.id,body:t.slice(0,500)});toast(r.error?'Erreur : réessaie':'Envoyé 💌');if(!r.error)sync()}
 function sendN(i){send(P[i])}
 function sendC(){var v=$('#cm').value.trim();if(v){send(v);$('#cm').value=''}}
-async function saveP(){var n=$('#pa').value.trim(),d=$('#pc').value;if(!n)return;await sb.from('members').update({name:n.slice(0,40)}).eq('user_id',AU.id);if(d)await sb.from('couples').update({start_date:d}).eq('id',ME.couple_id);ME.name=n;toast('Enregistré ✨');sync()}
+async function saveP(){var n=$('#pa').value.trim(),d=$('#pc').value;if(!n)return;var up={name:n.slice(0,40)};if(PC.c>=0&&PC.v){up.country=CO[PC.c][0];up.city=PC.v;up.tz=coTz(PC.c,PC.v)}await sb.from('members').update(up).eq('user_id',AU.id);if(d)await sb.from('couples').update({start_date:d}).eq('id',ME.couple_id);ME.name=n;toast('Enregistré ✨');sync()}
 function ngs(o){o.n=(GS.n||0)+1;return o}
 async function gset(st){GS=st;render();var r=await sb.from('game_state').update({state:st,updated_by:AU.id,updated_at:new Date().toISOString()}).eq('couple_id',ME.couple_id);if(r.error)toast('Synchronisation impossible')}
 function gopts(){var pt=ptn(),t=GS.t||'';if(GS.g===1){var k=t.lastIndexOf(' ou ');return[['A',k>0?t.slice(0,k):t],['B',k>0?t.slice(k+4).replace(/\s*\?$/,'').replace(/^./,function(c){return c.toUpperCase()}):'']]}return[[AU.id,'Moi'],[pt?pt.user_id:'x',pt?pt.name:'Lui ou elle']]}
